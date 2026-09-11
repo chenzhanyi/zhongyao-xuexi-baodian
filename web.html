@@ -187,6 +187,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft Yahei","Segoe UI",sans-s
 .stat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:12px;color:var(--muted)}
 .stat b{color:var(--fg);font-size:13px}
 .empty{padding:60px 20px;text-align:center;color:var(--muted)}
+.sr-more{text-align:center;padding:10px;font-size:12px;color:var(--muted)}
 /* 卡片 */
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
 .hcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 15px;transition:box-shadow .15s,transform .15s}
@@ -465,8 +466,10 @@ function renderHerbs(){
   const byCat={};
   list.forEach(h=>{(byCat[h.cat]=byCat[h.cat]||[]).push(h);});
   let html='';
-  const kzh=(S.cat===null?kzGridHTML():'');
-  const jbh=(S.cat===null?jbExtraSearchHTML():'');
+  // 选了具体分类时仍要展示拓展典籍药/文献附加药的搜索命中,
+  // 否则侧栏按关键词统计出的条数与主区渲染口径不一致(侧栏有计数、主区却报"未找到")
+  const kzh=(S.cat===null||S.q)?kzGridHTML():'';
+  const jbh=(S.cat===null||S.q)?jbExtraSearchHTML():'';
   if(list.length===0&&!kzh&&!jbh){$('content').innerHTML='<div class="empty">未找到匹配的中药</div>';return;}
   const order=CATEGORIES.map(c=>c.name);
   Object.keys(byCat).sort((a,b)=>order.indexOf(a)-order.indexOf(b)).forEach(cat=>{
@@ -490,10 +493,14 @@ function jbExtraSearchHTML(){
   if(typeof JBI_EXTRA_IDX==='undefined'||!S.q)return '';
   const q=S.q.toLowerCase();
   const all=JBI_EXTRA_IDX.filter(k=>k.toLowerCase().includes(q));
-  const n=all.slice(0,60); if(!n.length)return '';
+  const CAP=60;
+  const n=all.slice(0,CAP); if(!n.length)return '';
   let h='<h3 style="color:var(--primary);margin:16px 0 8px;font-size:15px">其他文献附加分类 <span style="color:var(--muted);font-size:12px">'+all.length+'</span></h3><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">';
   n.forEach(function(k){h+='<div class="ffcard"><div class="ffhead" onclick="jbSearchOpen(this)" data-n="'+htmlAttr(k)+'"><b>'+k+'</b><span class="ffcnt">文献</span></div></div>';});
-  h+='</div>'; return h;
+  h+='</div>';
+  // 表头显示的是命中总数, 正文只渲染前 CAP 条 —— 必须告知剩余, 否则用户以为只有这些
+  if(all.length>CAP)h+='<div class="sr-more">还有 '+(all.length-CAP)+' 味未列出，输入更精准关键词缩小范围</div>';
+  return h;
 }
 function jbSearchOpen(el){
   const k=el.getAttribute('data-n');
@@ -524,11 +531,12 @@ function loadScript(src,cb){
   const st=_jbLoader[src];
   if(st===true){cb();return;}
   if(st&&st.que){st.que.push(cb);return;}
-  _jbLoader[src]={que:[cb]};
+  const entry={que:[cb]};   // 闭包持有本次加载的队列: 失败/重试时不会串到新的那次加载
+  _jbLoader[src]=entry;
   const s=document.createElement('script');
   s.src=src;
-  s.onload=function(){const q=_jbLoader[src].que;_jbLoader[src]=true;q.forEach(function(f){f();});};
-  s.onerror=function(){_jbLoader[src]=null;alert('鉴别数据加载失败，请检查网络后重试');};
+  s.onload=function(){if(_jbLoader[src]===entry)_jbLoader[src]=true;const q=entry.que;entry.que=[];q.forEach(function(f){f();});};
+  s.onerror=function(){if(_jbLoader[src]===entry)_jbLoader[src]=null;entry.que.length=0;alert('鉴别数据加载失败，请检查网络后重试');};
   document.head.appendChild(s);
 }
 function openJianbie(n){
@@ -596,7 +604,7 @@ function bbWeb(el){
     document.getElementById('ffModal').style.display='flex';
   }
 }
-function esc(x){return String(x==null?'x':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function esc(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function htmlAttr(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function ffShow(el){
   var k=el.getAttribute('data-n');
@@ -610,11 +618,12 @@ function renderFufang(){
   const FF=typeof FUFANG!=='undefined'?FUFANG:{};
   const keys=Object.keys(FF).sort();
   const q=S.q, filt=q?keys.filter(k=>k.includes(q)):keys;
-  const shown=filt.slice(0,320);
+  const CAP=600;
+  const shown=filt.slice(0,CAP);
   let html=ftabHTML();
   if(!shown.length){$('content').innerHTML=html+'<div class="empty">未找到匹配的药材附方</div>';return;}
   html+='<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(360px,1fr))">'+shown.map(k=>'<div class="ffcard"><div class="ffhead" onclick="ffShow(this)" data-n="'+htmlAttr(k)+'"><b>'+k+'</b><span class="ffcnt">'+FF[k].split('；').length+' 段 · 点击查看</span></div></div>').join('')+'</div>';
-  if(filt.length>320)html+='<div class="sr-more">还有 '+(filt.length-320)+' 味，输入药名缩小范围</div>';
+  if(filt.length>CAP)html+='<div class="sr-more">还有 '+(filt.length-CAP)+' 味，输入药名缩小范围</div>';
   $('content').innerHTML=html;
 }
 function renderFormulas(){
@@ -679,9 +688,9 @@ const W_SHICHEN=[
   {z:'巳',s:9,e:11,mer:'足太阴脾经',org:'脾',rs:'肩',area:'肩背、上肢（手）',cat:'肩臂'},
   {z:'午',s:11,e:13,mer:'手少阴心经',org:'心',rs:'胸胁',area:'胸前、胁肋',cat:'胸前'},
   {z:'未',s:13,e:15,mer:'手太阳小肠经',org:'小肠',rs:'腹',area:'腹部',cat:'腹部'},
-  {z:'申',s:15,e:17,mer:'足太阳膀胱经',org:'膀胱',rs:'心',area:'心胸部',cat:'胸前'},
+  {z:'申',s:15,e:17,mer:'足太阳膀胱经',org:'膀胱',rs:'心',area:'心胸部（内胸）',cat:'胸前'},
   {z:'酉',s:17,e:19,mer:'足少阴肾经',org:'肾',rs:'背胛',area:'背部、肩胛',cat:'背部'},
-  {z:'戌',s:19,e:21,mer:'手厥阴心包经',org:'心包',rs:'腰阴',area:'腰部、下焦',cat:'腰部'},
+  {z:'戌',s:19,e:21,mer:'手厥阴心包经',org:'心包',rs:'腰阴',area:'腰部、下焦、私处',cat:'腰部'},
   {z:'亥',s:21,e:23,mer:'手少阳三焦经',org:'三焦',rs:'股',area:'大腿、下肢',cat:'腿部'}
 ];
 const W_TERMS=['春分','清明','谷雨','立夏','小满','芒种','夏至','小暑','大暑','立秋','处暑','白露','秋分','寒露','霜降','立冬','小雪','大雪','冬至','小寒','大寒','立春','雨水','惊蛰'];
@@ -824,7 +833,12 @@ function renderWebCrisis(){
   const now=new Date();const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
   let dates=wAllTermDates(today.getFullYear());let nearest=null;
   for(const t of W_TERMS){const d=dates[t];if(d){const dd=new Date(today.getFullYear(),d.getMonth(),d.getDate());if(dd>=today&&(!nearest||dd<nearest.date))nearest={name:t,date:dd};}}
-  if(!nearest){dates=wAllTermDates(today.getFullYear()+1);for(const t of W_TERMS){const d=dates[t];if(d){nearest={name:t,date:new Date(today.getFullYear()+1,d.getMonth(),d.getDate())};break;}}}
+  // 跨年兜底: 本年已无未来节气(冬至后)。取次年"日期最早"的一个——不能取 W_TERMS[0], 那是春分(3月),
+  // 而冬至后最近的是次年小寒(1月), 两者相差两个多月
+  if(!nearest){
+    dates=wAllTermDates(today.getFullYear()+1);
+    for(const t of W_TERMS){const d=dates[t];if(!d)continue;const dd=new Date(today.getFullYear()+1,d.getMonth(),d.getDate());if(!nearest||dd<nearest.date)nearest={name:t,date:dd};}
+  }
   const nd=nearest.date,gz=wDayGZ(nd);const termOrgan=W_TERM_TABOO[nearest.name];
   $('wCzTerm').textContent=nearest.name+'（'+fmtMD(nd)+'）';
   $('wCzTermSub').textContent='当日干支：'+gz.gan+gz.zhi+'日（'+W_GAN_EL[gz.gan]+'日）';
@@ -854,7 +868,7 @@ function renderWebCrisis(){
 }
 // 右下角回到顶部浮球
 function toTop(){window.scrollTo({top:0,behavior:'smooth'});}
-(function(){const b=document.getElementById('toTopBall');if(!b)return;window.addEventListener('scroll',function(){b.classList.toggle('show',(window.scrollY||document.documentElement.scrollTop)>300);},{passive:true});})();
+// 注: 监听器在页面末尾(按钮之后)的脚本块里注册, 此处不能注册——此时 #toTopBall 尚未解析
 
 // ========== 学习工具：脉诊速记 ==========
 const WP_GROUPS=[
@@ -1094,7 +1108,17 @@ function wpPickToggle(el){
   const name=el.dataset.name;
   if(!wpSel[wpPick.part])wpSel[wpPick.part]={};
   const arr=wpSel[wpPick.part][wpPick.layer]||[],i=arr.indexOf(name);
-  if(i>=0)arr.splice(i,1);
+  if(i>=0){
+    arr.splice(i,1);
+    // 取消复合脉时, 连带撤销它自动勾选的基础脉与带出的力度(仍被其它复合脉覆盖的保留),
+    // 否则会残留成"浮、大（有力）"并被写进 localStorage 与脉诊记录
+    const bases=wpCompBases[name];
+    if(bases)bases.forEach(b=>{
+      if(!arr.some(m=>wpCompBases[m]&&wpCompBases[m].indexOf(b)>=0)){const j=arr.indexOf(b);if(j>=0)arr.splice(j,1);}
+    });
+    const f=wpForce[wpPick.part]&&wpForce[wpPick.part][wpPick.layer];
+    if(wpCompForce[name]&&f===wpCompForce[name]&&!arr.some(m=>wpCompForce[m]===f))wpSetForce(wpPick.part,wpPick.layer,'');
+  }
   else{arr.push(name);
     if(wpCompBases[name]){wpCompBases[name].forEach(b=>{if(arr.indexOf(b)<0)arr.push(b);});if(wpCompForce[name])wpSetForce(wpPick.part,wpPick.layer,wpCompForce[name]);}
   }
@@ -1219,5 +1243,9 @@ renderCats();render();
   <div class="img-zoom-tip">点击任意处返回</div>
 </div>
 <button class="to-top-ball" id="toTopBall" aria-label="回到顶部" onclick="toTop()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="18 15 12 9 6 15"/></svg></button>
+<script>
+// 回到顶部浮球: 必须放在按钮之后注册, 否则 getElementById 取不到元素、监听器永不生效
+(function(){const b=document.getElementById('toTopBall');if(!b)return;window.addEventListener('scroll',function(){b.classList.toggle('show',(window.scrollY||document.documentElement.scrollTop)>300);},{passive:true});})();
+</script>
 </body>
 </html>
