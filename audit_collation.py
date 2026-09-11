@@ -7,7 +7,7 @@
   - 本草备要: 本草典籍参考/本草备要.txt      (以 <篇名>X / 内容：Y 分条)
 用法: python3 audit_collation.py [文件...]
 """
-import re, os, sys, json
+import re, os, sys, json, html
 from opencc import OpenCC
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -30,6 +30,10 @@ def norm(s: str) -> str:
     s = re.sub(r'\{\{\*\|[^}]*\}\}', '', s)          # {{*|…}}
     s = re.sub(r'\{\{[A-Za-z\-]*\}\}', '', s)        # {{PD-old}} 等
     s = re.sub(r'&#\d+;', lambda m: chr(int(m.group(0)[2:-1])), s)
+    # 具名实体(&mu; 等)与 HTML 标签残留(</span> 等) —— 必须与 gen_data.clean_text 同规则,
+    # 否则数据侧已清、源文侧未清, 这类条目会被误判为不一致
+    s = re.sub(r'&([A-Za-z][A-Za-z0-9]{1,7});', lambda m: html.unescape(m.group(0)), s)
+    s = re.sub(r'</?[A-Za-z][A-Za-z0-9]*(?:\s[^<>]*)?/?>', '', s)
     s = re.sub(r'\s+', '', s)
     s = re.sub(r'（([^（）]{1,60})）', r'\1', s)       # 括号对等去除(先除空白再剥, 内容含硬换行也能剥)
     s = re.sub(r'\(([^()]{1,60})\)', r'\1', s)

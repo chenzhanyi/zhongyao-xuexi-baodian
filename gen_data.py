@@ -8,7 +8,7 @@
 保留原 key 顺序与原 o/src/g 字段，仅替换正文(d/c)。
 用法: python3 gen_data.py [--apply]   (默认 dry-run, 只报告)
 """
-import re, os, sys, json
+import re, os, sys, json, html
 from opencc import OpenCC
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -107,6 +107,11 @@ def clean_text(s: str, keep_lines: bool = False) -> str:
     s = s.replace('PD-old', '').replace('Category', '')
     s = re.sub(r'\[\[(?:[^\]|]*\|)?([^\]]*)\]\]', r'\1', s)  # [[链接|显示]] -> 显示
     s = re.sub(r'&#(\d+);', lambda m: chr(int(m.group(1))), s)
+    s = re.sub(r'&([A-Za-z][A-Za-z0-9]{1,7});', lambda m: html.unescape(m.group(0)), s)  # &mu; 等具名实体
+    # 2b) HTML 标签残留: 源文转纯文本时丢了开始标签, 只余 </span> 之类闭合标签
+    #     (只清 ASCII 标签名, 不碰备要的结构标记 <篇名>/<目录>)
+    s = re.sub(r'<br\s*/?>', '\n', s, flags=re.I)
+    s = re.sub(r'</?[A-Za-z][A-Za-z0-9]*(?:\s[^<>]*)?/?>', '', s)
     # 3) \x…\x 异名标记 -> （…）
     parts = s.split('\\x')
     out = []

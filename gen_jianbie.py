@@ -10,7 +10,7 @@
   3) 未匹配的 → JBI_EXTRA[数据集药名] = {a:别名, s:性味, f:功效, y:用法, d:鉴别全文}
 用法：python3 gen_jianbie.py   （在仓库根目录运行）
 """
-import json, glob, re, os, sys
+import json, glob, re, os, sys, html
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(ROOT, '本草典籍参考/开源数据/MedicineRecommendation/app/src/main/assets')
@@ -35,7 +35,8 @@ def extract_kz_keys():
     return keys
 
 def clean(s):
-    return (s or '').strip()
+    # 数据集原文带 &alpha;/&mu; 等具名实体，先解码再入库（否则页面会显示字面 "&mu;"）
+    return html.unescape((s or '').strip())
 
 def main():
     herbs = extract_herbs()
