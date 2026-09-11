@@ -8,7 +8,7 @@
 | 文件 | 说明 |
 |---|---|
 | `xuewei.js` | 穴位数据：`const XUEWEI = [ {n:穴名,m:经脉,py:拼音,src:出处,img:体表图,cap:图注,dw:定位,jp:解剖,zz:主治,cz:操作,pw:配伍,bz:附注}, … ]`（358 条） |
-| `img/` | 各穴体表定位图（gif，本地化，`xuewei.js` 以 `xuewei/img/xxx.gif` 引用） |
+| `img/` | 各穴体表定位图（本地存档，**已被 `.gitignore` 排除、不进仓库不部署**）。`xuewei.js` 实际引用 VPS 图床 `https://img.9yzs.cn/xxx.webp` |
 | `scrape_xuewei.py` | 采集脚本（GBK 解析、十四经分组、内页字段抽取、电话清理、图片本地化） |
 | `xuewei_list.html`、`xuewei_raw.json` | 列表页 / 内页原始缓存（可断点续抓，不入库） |
 
@@ -20,7 +20,7 @@
 | `m` | 所属经脉（手太阴肺经…足厥阴肝经、督脉、任脉） |
 | `py` | 拼音 |
 | `src` | 出处（如《灵枢·本输》） |
-| `img` | 体表图（本地 gif 路径） |
+| `img` | 体表图（VPS 图床 `img.9yzs.cn` 的 WebP 绝对地址；3 个穴位无图） |
 | `cap` | 图注（如"尺泽-体表图"） |
 | `dw` | 定位 |
 | `jp` | 解剖 |
