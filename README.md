@@ -6,7 +6,7 @@
 - 部署：Cloudflare Worker 托管，**push 到 `main` 即自动部署**（GitHub Pages 未开启）
 - 推代码如直连超时，走本机代理：`https_proxy=http://127.0.0.1:7897 git push origin main`
   （若报 `HTTP2 framing layer` / `Empty reply from server`，加 `-c http.version=HTTP/1.1`）
-- 最后更新：2026-09-11
+- 最后更新：2026-12-10
 
 **改完代码或数据，先跑一次 `node check_all.js`**（见第七节）。
 
@@ -24,10 +24,11 @@
 | `bencao.js` | `BENCAO`：主库 305 味的本草详注（`sn` 神农本草经 / `gm.{w 气味,z 主治,m,p,j,s}`） |
 | `benbei.js` | `BEIBAO`：本草备要原文 478 条 `{o:原书药名, c:原文, g:分类}` |
 | `fufang_bencao.js` | `FUFANG`：本草纲目附方 518 条（值 = 附方正文字符串） |
-| `kuozhan.js` | `KZ`：拓展典籍药 602 条 `{o:[原书药名], src:[来源], d:详注}`（纲目=附方、备要=正文） |
-| `jianbie_idx.js` | `JBI_IDX`(356 味有鉴别) + `JBI_EXTRA_IDX`(639 味附加药名)。纯索引，体积小，两版**同步加载** |
-| `jianbie.js` | `JBI`：站点已有药（教材+拓展典籍）的鉴别全文 356 条（320KB，**首次点「鉴别」时懒加载**） |
-| `jianbie_extra.js` | `JBI_EXTRA`：站点未收药材 639 条 `{a别名,s性味,f功效,y用法,d鉴别}`（632KB，展开附加分类卡时懒加载） |
+| `kuozhan.js` | `KZ`：拓展典籍药 601 条 `{o:[原书药名], src:[来源], d:详注}`（纲目=附方、备要=正文，按需懒加载） |
+| `data_idx.js` | `BENCAO_IDX` / `KZ_IDX` / `FUFANG_IDX` / `BEIBAO_IDX`：轻量同步索引（~9KB br），供首屏计数/按钮/搜索即时渲染 |
+| `jianbie_idx.js` | `JBI_IDX`(358 味有鉴别) + `JBI_EXTRA_IDX`(637 味附加药名)。纯索引，体积小，两版**同步加载** |
+| `jianbie.js` | `JBI`：站点已有药（教材+拓展典籍）的鉴别全文 358 条（320KB，**首次点「鉴别」时懒加载**） |
+| `jianbie_extra.js` | `JBI_EXTRA`：站点未收药材 637 条 `{a别名,s性味,f功效,y用法,d鉴别}`（632KB，展开附加分类卡时懒加载） |
 | `xuewei/xuewei.js` | `XUEWEI`：十四经 358 穴（355 有体表图）`{n,m,py,src,img,cap,dw,jp,zz,cz,pw,bz}` |
 | `gen_data.py` | 数据校对生成器：从源文本重新抽取 kuozhan/fufang/benbei 内容 |
 | `gen_jianbie.py` | 鉴别数据生成器：从开源数据集抽取 jianbie_idx / jianbie / jianbie_extra |
@@ -37,16 +38,17 @@
 | `018-本草备要.txt`、`本草典籍参考/` | 源文本语料（纲目分卷 66 个 txt、备要、神农本草经），仅作参考与再生成用，**不进运行时** |
 | `第一批/第二批/第三批中药*.xls`、`中药三批合并去重表.xlsx` | 采购原始数据（含单价），被 `.gitignore` 排除，不进仓库 |
 
-站点药品总数 **1546 味** = 教材 305 + 拓展典籍药 602 + 文献附加药 639（三者互不重名）。
+站点药品总数 **1543 味** = 教材 305 + 拓展典籍药 601 + 文献附加药 637（三者互不重名）。
 
 ## 二、脚本加载顺序（关键约定）
 
-手机版与桌面版均按以下顺序引入数据文件：
+手机版与桌面版首屏仅同步加载 4 个轻量文件（约 70KB Brotli），其余大库按需懒加载：
 
 ```
-bencao.js → aliases.js → fufang_bencao.js → benbei.js → kuozhan.js
-→ xuewei/xuewei.js → tcm-data.js → jianbie_idx.js      （以上同步加载）
-→ jianbie.js / jianbie_extra.js                         （点击时才 loadScript 懒加载）
+aliases.js → tcm-data.js → jianbie_idx.js → data_idx.js          （首屏同步加载）
+→ bencao.js                                                       （首屏空闲预热 / 点击本草懒加载）
+→ kuozhan.js / fufang_bencao.js / benbei.js / xuewei/xuewei.js    （展开/切页/点击时按需懒加载）
+→ jianbie.js / jianbie_extra.js                                   （点击鉴别/展开附加分类时懒加载）
 ```
 
 `tcm-data.js` 的 `HERBS/FORMULAS` 用 `const` 声明且 UI 立即使用，**必须最后加载**（TDZ 陷阱）；改顺序会导致白屏。

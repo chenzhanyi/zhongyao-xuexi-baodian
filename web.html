@@ -316,15 +316,31 @@ body{font-family:-apple-system,"PingFang SC","Microsoft Yahei","Segoe UI",sans-s
   </div>
 </div>
 
-<script src="bencao.js"></script>
-<script src="aliases.js"></script>
-<script src="fufang_bencao.js"></script>
-<script src="benbei.js"></script>
-<script src="kuozhan.js"></script>
-<script src="xuewei/xuewei.js"></script>
-<script src="tcm-data.js"></script>
-<script src="jianbie_idx.js"></script>
+<script src="aliases.js?v=20261210"></script>
+<script src="tcm-data.js?v=20261210"></script>
+<script src="jianbie_idx.js?v=20261210"></script>
+<script src="data_idx.js?v=20261210"></script>
 <script>
+const ASSET_V='20261210';
+const _jbLoader={};
+function loadScript(src,cb){
+  cb=cb||function(){};
+  const st=_jbLoader[src];
+  if(st===true){cb();return;}
+  if(st&&st.que){st.que.push(cb);return;}
+  const entry={que:[cb]};   // 闭包持有本次加载的队列: 失败/重试时不会串到新的那次加载
+  _jbLoader[src]=entry;
+  const s=document.createElement('script');
+  s.src=src+(src.indexOf('?')<0?'?v='+ASSET_V:'');
+  s.onload=function(){if(_jbLoader[src]===entry)_jbLoader[src]=true;const q=entry.que;entry.que=[];q.forEach(function(f){f();});};
+  s.onerror=function(){if(_jbLoader[src]===entry)_jbLoader[src]=null;entry.que.length=0;alert('数据加载失败，请检查网络后重试');};
+  document.head.appendChild(s);
+}
+function loadScripts(srcs,cb){
+  let left=srcs.length;
+  if(!left){cb&&cb();return;}
+  srcs.forEach(function(u){loadScript(u,function(){if(--left===0&&cb)cb();});});
+}
 // 本草详注弹窗
 const GI={'橘皮':'陈皮','生甘草':'甘草','苦桔梗':'桔梗','荆芥穗':'荆芥','半夏曲':'半夏','藿香':'广藿香','紫苏':'紫苏叶','干地黄':'生地黄'};
 function herbOfIng(ing){
@@ -376,8 +392,32 @@ function bencaoHTML(name){
   if(bn)h+='<div class="ben-gm" style="border-top:1px solid rgba(160,140,90,.35);padding-top:10px;margin-top:6px"><div class="ben-gm-title">《本草备要》'+(BEIBAO[bn].o!==bn?'（原书药名：'+esc(BEIBAO[bn].o)+'）':'')+'</div><div class="ben-note" style="font-size:14px">'+esc(BEIBAO[bn].c)+'</div></div>';
   return h;
 }
+function bbFindIdx(name){
+  if(typeof BEIBAO_IDX==='undefined')return null;
+  if(BEIBAO_IDX[name])return name;
+  var al=typeof ALIAS!=='undefined'?ALIAS:{};
+  var ks=Object.keys(BEIBAO_IDX), i, k, o;
+  for(i=0;i<ks.length;i++){
+    k=ks[i]; o=BEIBAO_IDX[k]&&BEIBAO_IDX[k][0];
+    if(k===name||o===name)return k;
+    if(al[name]&&((al[name].indexOf(k)>-1)||(o&&al[name].indexOf(o)>-1)))return k;
+  }
+  return null;
+}
 function openBencao(name){
-  if(typeof BENCAO==='undefined'||!BENCAO[name])return;
+  if((typeof BENCAO_IDX==='undefined'||!BENCAO_IDX[name])&&(typeof BENCAO==='undefined'||!BENCAO[name]))return;
+  const need=[];
+  if(typeof BENCAO==='undefined')need.push('bencao.js');
+  if(typeof FUFANG==='undefined'&&typeof FUFANG_IDX!=='undefined'&&FUFANG_IDX.indexOf(name)>-1)need.push('fufang_bencao.js');
+  if(typeof BEIBAO==='undefined'&&bbFindIdx(name))need.push('benbei.js');
+  if(need.length){
+    document.getElementById('benTitle').textContent=name+' · 本草详注';
+    document.getElementById('benBody').innerHTML='<div style="text-align:center;color:var(--muted);padding:24px 0;font-size:13px">本草数据加载中…</div>';
+    document.getElementById('benModal').style.display='flex';
+    loadScripts(need,function(){openBencao(name);});
+    return;
+  }
+  if(!BENCAO[name])return;
   document.getElementById('benTitle').textContent=name+' · 本草详注';
   document.getElementById('benBody').innerHTML=bencaoHTML(name);
   document.getElementById('benModal').style.display='flex';
@@ -389,7 +429,7 @@ const $=id=>document.getElementById(id);
 const isShen=h=>SHEN_COMMON.has(typeof h==='string'?h:h[0]); // 兼容传药名(h[0])或药材数组
 function herbObj(h){return {name:h[0],pinyin:h[1],nature:h[2],meridians:h[3],effects:h[4],dosage:h[5],keyword:h[6],cat:h[7],sub:h[8],taboo:h[9],shen:isShen(h[0])};}
 function match(text,kw){if(!kw)return true;const k=kw.toLowerCase().trim();return text.toLowerCase().includes(k);}
-function benLink(n){return (typeof BENCAO!=='undefined'&&BENCAO[n])?'<a class="ben-link" onclick="openBencao(\''+n+'\')">📖 本草</a>':'';}
+function benLink(n){return ((typeof BENCAO_IDX!=='undefined'&&BENCAO_IDX[n])||(typeof BENCAO!=='undefined'&&BENCAO[n]))?'<a class="ben-link" onclick="openBencao(\''+n+'\')">📖 本草</a>':'';}
 function jbLink(n){return (typeof JBI_IDX!=='undefined'&&JBI_IDX[n])?'<a class="jb-link" onclick="openJianbie(\''+n+'\')">🔍 鉴别</a>':'';}
 
 function baseList(){
@@ -402,7 +442,8 @@ function baseList(){
 function renderCats(){
   const el=$('cats');let html='';
   const base=baseList();
-  const kzN=typeof KZ!=='undefined'?Object.keys(KZ).filter(k=>!S.q||k.toLowerCase().includes(S.q.toLowerCase())).length:0;
+  const kzKeys=typeof KZ!=='undefined'?Object.keys(KZ):(typeof KZ_IDX!=='undefined'?Object.keys(KZ_IDX):[]);
+  const kzN=kzKeys.filter(k=>!S.q||k.toLowerCase().includes(S.q.toLowerCase())).length;
   const jbN=typeof JBI_EXTRA_IDX!=='undefined'?JBI_EXTRA_IDX.filter(k=>!S.q||k.toLowerCase().includes(S.q.toLowerCase())).length:'…';
   html+=`<div class="cat ${S.cat===null?'on':''}" onclick="setCat(null)"><span>全部</span><span class="n">${base.length+kzN+(typeof jbN==='number'?jbN:0)}</span></div>`;
   const VISIBLE=8; // 始终显示的常用分类数，其余折叠
@@ -508,16 +549,26 @@ function jbSearchOpen(el){
   loadScript('jianbie_extra.js',function(){jbShow(el);});
 }
 function kzGridHTML(){
-  if(typeof KZ==='undefined'||!Object.keys(KZ).length)return '';
-  const all=Object.keys(KZ).filter(k=>!S.q||k.toLowerCase().includes(S.q.toLowerCase()));
+  const hasKZ=typeof KZ!=='undefined';
+  const keys=hasKZ?Object.keys(KZ):(typeof KZ_IDX!=='undefined'?Object.keys(KZ_IDX):[]);
+  if(!keys.length)return '';
+  const all=keys.filter(k=>!S.q||k.toLowerCase().includes(S.q.toLowerCase()));
   const kzn=all.slice(0,1200); if(!kzn.length)return '';
   let h='<h3 style="color:var(--primary);margin:16px 0 8px;font-size:15px">拓展典籍药（本草纲目·本草备要） <span style="color:var(--muted);font-size:12px">'+all.length+'</span></h3><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))">';
-  kzn.forEach(function(k){var e=KZ[k];h+='<div class="ffcard"><div class="ffhead" onclick="kzWeb(this)" data-n="'+htmlAttr(k)+'"><b>'+k+'</b><span class="ffcnt">'+(e.src.join('、'))+'</span>'+(typeof JBI_IDX!=='undefined'&&JBI_IDX[k]?'<a class="jb-link" onclick="event.stopPropagation();openJianbie(\''+k+'\')">🔍 鉴别</a>':'')+'</div></div>';});
+  kzn.forEach(function(k){var src=hasKZ?KZ[k].src:KZ_IDX[k][1];h+='<div class="ffcard"><div class="ffhead" onclick="kzWeb(this)" data-n="'+htmlAttr(k)+'"><b>'+k+'</b><span class="ffcnt">'+(src.join('、'))+'</span>'+(typeof JBI_IDX!=='undefined'&&JBI_IDX[k]?'<a class="jb-link" onclick="event.stopPropagation();openJianbie(\''+k+'\')">🔍 鉴别</a>':'')+'</div></div>';});
   h+='</div>'; return h;
 }
 function kzWeb(el){
   var k=el.getAttribute('data-n');
-  if(typeof KZ!=='undefined'&&KZ[k]){
+  if(!k)return;
+  if(typeof KZ==='undefined'){
+    document.getElementById('ffTitle').textContent='拓展典籍 · '+k;
+    document.getElementById('ffBody').innerHTML='<div style="text-align:center;color:var(--muted);padding:24px 0;font-size:13px">拓展典籍数据加载中…</div>';
+    document.getElementById('ffModal').style.display='flex';
+    loadScript('kuozhan.js',function(){kzWeb(el);});
+    return;
+  }
+  if(KZ[k]){
     var e=KZ[k];
     document.getElementById('ffTitle').textContent='拓展典籍 · '+k;
     document.getElementById('ffBody').innerHTML='<div style="font-size:12px;color:var(--muted);margin-bottom:6px">来源：'+e.src.join('、')+(e.o&&e.o[0]?('　原书药名：'+e.o[0]):'')+'</div><div class="ben-note">'+esc(e.d)+'</div>';
@@ -525,20 +576,6 @@ function kzWeb(el){
   }
 }
 // ==================== 中药鉴别（懒加载） ====================
-const _jbLoader={};
-function loadScript(src,cb){
-  cb=cb||function(){};
-  const st=_jbLoader[src];
-  if(st===true){cb();return;}
-  if(st&&st.que){st.que.push(cb);return;}
-  const entry={que:[cb]};   // 闭包持有本次加载的队列: 失败/重试时不会串到新的那次加载
-  _jbLoader[src]=entry;
-  const s=document.createElement('script');
-  s.src=src;
-  s.onload=function(){if(_jbLoader[src]===entry)_jbLoader[src]=true;const q=entry.que;entry.que=[];q.forEach(function(f){f();});};
-  s.onerror=function(){if(_jbLoader[src]===entry)_jbLoader[src]=null;entry.que.length=0;alert('鉴别数据加载失败，请检查网络后重试');};
-  document.head.appendChild(s);
-}
 function openJianbie(n){
   if(typeof JBI_IDX==='undefined'||!JBI_IDX[n])return;
   const show=function(){
@@ -572,24 +609,26 @@ function jbShow(el){
   $('ffModal').style.display='flex';
 }
 function ftabHTML(){
-  const nf=typeof FUFANG!=='undefined'?Object.keys(FUFANG).length:0;
-  return '<div class="ftab"><button class="'+(S.fmode==='classic'?'on':'')+'" onclick="fbClassic()">经典经方 '+FORMULAS.length+'</button><button class="'+(S.fmode==='fufang'?'on':'')+'" onclick="fbFufang()">本草纲目·附方 '+nf+'</button><button class="'+(S.fmode==='benbei'?'on':'')+'" onclick="fbBenbei()">本草备要 '+(typeof BEIBAO!=='undefined'?Object.keys(BEIBAO).length:0)+'</button></div>';
+  const nf=typeof FUFANG!=='undefined'?Object.keys(FUFANG).length:(typeof FUFANG_IDX!=='undefined'?FUFANG_IDX.length:0);
+  const nb=typeof BEIBAO!=='undefined'?Object.keys(BEIBAO).length:(typeof BEIBAO_IDX!=='undefined'?Object.keys(BEIBAO_IDX).length:0);
+  return '<div class="ftab"><button class="'+(S.fmode==='classic'?'on':'')+'" onclick="fbClassic()">经典经方 '+FORMULAS.length+'</button><button class="'+(S.fmode==='fufang'?'on':'')+'" onclick="fbFufang()">本草纲目·附方 '+nf+'</button><button class="'+(S.fmode==='benbei'?'on':'')+'" onclick="fbBenbei()">本草备要 '+nb+'</button></div>';
 }
 function fbClassic(){S.fmode='classic';render();}
 function fbFufang(){S.fmode='fufang';render();}
 function fbBenbei(){S.fmode='benbei';render();}
 function renderBenbei(){
-  const BB=typeof BEIBAO!=='undefined'?BEIBAO:{};
-  const keys=Object.keys(BB).sort();
-  const q=S.q, filt=q?keys.filter(k=>k.includes(q)||(BB[k].o&&BB[k].o.includes(q))):keys;
+  const hasBB=typeof BEIBAO!=='undefined';
+  const BBI=hasBB?null:(typeof BEIBAO_IDX!=='undefined'?BEIBAO_IDX:{});
+  const keys=Object.keys(hasBB?BEIBAO:BBI).sort();
+  const q=S.q, filt=q?keys.filter(k=>{const orig=hasBB?BEIBAO[k].o:BBI[k][0];return k.includes(q)||(orig&&orig.includes(q));}):keys;
   const shown=filt.slice(0,600);
   let html=ftabHTML();
   if(!shown.length){$('content').innerHTML=html+'<div class="empty">未找到匹配药材</div>';return;}
-  const g={}; shown.forEach(k=>{const gg=(BB[k].g||'其他');(g[gg]=g[gg]||[]).push(k);});
+  const g={}; shown.forEach(k=>{const gg=hasBB?(BEIBAO[k].g||'其他'):(BBI[k][1]||'其他');(g[gg]=g[gg]||[]).push(k);});
   const order=['解表药','清热药','泻下药','祛风湿药','化湿药','利水渗湿药','温里药','理气药','消食药','驱虫药','止血药','活血化瘀药','化痰止咳平喘药','安神药','平肝息风药','开窍药','补虚药','收涩药','其他'];
   Object.keys(g).sort(function(a,b){var ia=order.indexOf(a),ib=order.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib);}).forEach(function(gg){
     html+='<h3 style="color:var(--primary);margin:16px 0 8px;font-size:15px">'+gg+' <span style="color:var(--muted);font-size:12px">'+g[gg].length+'</span></h3><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))">';
-    g[gg].forEach(function(k){html+='<div class="ffcard"><div class="ffhead" onclick="bbWeb(this)" data-n="'+htmlAttr(k)+'"><b>'+k+'</b><span class="ffcnt">'+(BB[k].o!==k?'原·'+BB[k].o+' · ':'')+'查看</span></div></div>';});
+    g[gg].forEach(function(k){const orig=hasBB?BEIBAO[k].o:BBI[k][0];html+='<div class="ffcard"><div class="ffhead" onclick="bbWeb(this)" data-n="'+htmlAttr(k)+'"><b>'+k+'</b><span class="ffcnt">'+(orig!==k?'原·'+orig+' · ':'')+'查看</span></div></div>';});
     html+='</div>';
   });
   if(filt.length>600)html+='<div class="sr-more">本类更多，可搜索药名；共 '+filt.length+' 味</div>';
@@ -597,7 +636,15 @@ function renderBenbei(){
 }
 function bbWeb(el){
   var k=el.getAttribute('data-n');
-  if(typeof BEIBAO!=='undefined'&&BEIBAO[k]){
+  if(!k)return;
+  if(typeof BEIBAO==='undefined'){
+    document.getElementById('ffTitle').textContent='本草备要 · '+k;
+    document.getElementById('ffBody').innerHTML='<div style="text-align:center;color:var(--muted);padding:24px 0;font-size:13px">本草备要数据加载中…</div>';
+    document.getElementById('ffModal').style.display='flex';
+    loadScript('benbei.js',function(){bbWeb(el);});
+    return;
+  }
+  if(BEIBAO[k]){
     var o=BEIBAO[k].o!==k?('<span style="color:var(--muted);font-size:12px;font-weight:500">原书名：'+esc(BEIBAO[k].o)+'</span>'):'';
     document.getElementById('ffTitle').textContent='本草备要 · '+k;
     document.getElementById('ffBody').innerHTML=o+'<div class="ben-note" style="font-size:14.5px;margin-top:6px">'+esc(BEIBAO[k].c)+'</div>';
@@ -608,14 +655,27 @@ function esc(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'
 function htmlAttr(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function ffShow(el){
   var k=el.getAttribute('data-n');
-  if(!k||typeof FUFANG==='undefined'||!FUFANG[k])return;
+  if(!k)return;
+  if(typeof FUFANG==='undefined'){
+    document.getElementById('ffTitle').textContent='本草纲目 · 附方 · '+k;
+    document.getElementById('ffBody').innerHTML='<div style="text-align:center;color:var(--muted);padding:24px 0;font-size:13px">附方数据加载中…</div>';
+    document.getElementById('ffModal').style.display='flex';
+    loadScript('fufang_bencao.js',function(){ffShow(el);});
+    return;
+  }
+  if(!FUFANG[k])return;
   document.getElementById('ffTitle').textContent='本草纲目 · 附方 · '+k;
   document.getElementById('ffBody').innerHTML='<div class="ben-note" style="font-size:15px">'+esc(FUFANG[k])+'</div>';
   document.getElementById('ffModal').style.display='flex';
 }
 function ffClose(){document.getElementById('ffModal').style.display='none';}
 function renderFufang(){
-  const FF=typeof FUFANG!=='undefined'?FUFANG:{};
+  if(typeof FUFANG==='undefined'){
+    $('content').innerHTML=ftabHTML()+'<div class="empty">附方数据加载中…</div>';
+    loadScript('fufang_bencao.js',function(){if(S.m==='formulas'&&S.fmode==='fufang')renderFufang();});
+    return;
+  }
+  const FF=FUFANG;
   const keys=Object.keys(FF).sort();
   const q=S.q, filt=q?keys.filter(k=>k.includes(q)):keys;
   const CAP=600;
@@ -666,7 +726,7 @@ function render(){
   $('statBar').innerHTML = (TOOL_MODS.includes(S.m))
     ? `<span class="stat">按设备当地时间</span>`
     : (S.m==='herbs'
-    ? `<span class="stat">中药 <b>${HERBS.length+(typeof KZ!=='undefined'?Object.keys(KZ).length:0)}</b> 味</span><span class="stat">沈常用 <b>${shenN}</b></span>${S.shen?'<span class="stat">已筛选 <b>沈常用</b></span>':''}`
+    ? `<span class="stat">中药 <b>${HERBS.length+(typeof KZ!=='undefined'?Object.keys(KZ).length:(typeof KZ_IDX!=='undefined'?Object.keys(KZ_IDX).length:0))+(typeof JBI_EXTRA_IDX!=='undefined'?JBI_EXTRA_IDX.length:0)}</b> 味</span><span class="stat">沈常用 <b>${shenN}</b></span>${S.shen?'<span class="stat">已筛选 <b>沈常用</b></span>':''}`
     : S.m==='formulas'? `<span class="stat">经方 <b>${FORMULAS.length}</b> 首</span>`:`<span class="stat">十八反/十九畏/妊娠禁忌</span>`);
 }
 // ========== 学习工具：时辰节气 / 危急推断 ==========
@@ -1179,14 +1239,20 @@ function wpCopy(){
 }
 function wpFallbackCopy(txt){const ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(e){}document.body.removeChild(ta);}
 
-// ========== 学习工具：针灸穴位 ==========
-const WX=(typeof XUEWEI!=='undefined')?XUEWEI:[];
-const WX_MERS=(()=>{const o=[];WX.forEach(x=>{if(!o.includes(x.m))o.push(x.m);});return o;})();
+// ========== 学习工具：针灸穴位（懒加载） ==========
+function getWxData(){return typeof XUEWEI!=='undefined'?XUEWEI:[];}
+function getWxMers(){const o=[];getWxData().forEach(x=>{if(!o.includes(x.m))o.push(x.m);});return o;}
 let wxState={mer:null,q:''};
 function wxNorm(s){return (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');}
 function wxMatch(x,q){if(!q)return true;if(x.n.includes(q))return true;const nq=wxNorm(q);if(nq&&wxNorm(x.py).includes(nq))return true;return (x.zz||'').includes(q)||(x.dw||'').includes(q);}
 function renderWebXuewei(){
   const c=$('content');
+  if(typeof XUEWEI==='undefined'){
+    c.innerHTML='<div class="empty">穴位数据加载中…</div>';
+    loadScript('xuewei/xuewei.js',function(){if(S.m==='xuewei')renderWebXuewei();});
+    return;
+  }
+  const WX=getWxData();
   c.innerHTML='<div class="tool-wrap"><div class="tool-note">🩺 十四经 <b>'+WX.length+'</b> 穴：定位、解剖、主治、操作（刺灸法）、配伍与体表定位图。左侧按经脉浏览，或搜索穴名/拼音/主治。内容仅供学习，针刺须由执业医师操作。</div>'
    +'<div class="wx-wrap"><div class="wx-side"><div class="wx-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg><input id="wxQ" type="search" placeholder="搜索穴名/拼音/主治…"></div><div id="wxMers"></div></div>'
    +'<div class="wx-detail" id="wxDetail"><div class="ph">← 选择左侧穴位查看详情</div></div></div></div>';
@@ -1194,6 +1260,7 @@ function renderWebXuewei(){
   wxRenderMers();
 }
 function wxRenderMers(){
+  const WX=getWxData();
   const q=wxState.q;
   const box=$('wxMers'),det=$('wxDetail');
   if(q){
@@ -1204,7 +1271,7 @@ function wxRenderMers(){
     return;
   }
   let h='';
-  WX_MERS.forEach((mer,mi)=>{
+  getWxMers().forEach((mer,mi)=>{
     const pts=WX.map((x,i)=>({x,i})).filter(o=>o.x.m===mer);
     const open=wxState.mer===mi;
     h+='<div class="wx-mer'+(open?' open':'')+'"><div class="wx-mer-head" onclick="wxToggleMer('+mi+')"><span>'+esc(mer)+' <span class="c">'+pts.length+'</span></span><svg class="ar" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></div>'
@@ -1215,7 +1282,7 @@ function wxRenderMers(){
 }
 function wxToggleMer(mi){wxState.mer=(wxState.mer===mi)?null:mi;wxRenderMers();const box=$('wxMers').querySelectorAll('.wx-mer')[mi];if(box)box.scrollIntoView({block:'nearest'});}
 function wxShow(i){
-  const x=WX[i];if(!x)return;
+  const x=getWxData()[i];if(!x)return;
   let h='<h3>'+esc(x.n)+(x.py?' <small style="font-size:13px;color:var(--muted);font-weight:400">'+esc(x.py)+'</small>':'')+'</h3>'
     +'<div class="sub">'+esc(x.m)+(x.src?'　出处：《'+esc(x.src)+'》':'')+'</div>';
   if(x.img){h+='<img src="'+esc(x.img)+'" alt="'+esc(x.n)+'" onclick="openZoom(this.src,this.alt)" loading="lazy">';if(x.cap)h+='<div class="cap">'+esc(x.cap)+'（点击放大）</div>';}
@@ -1237,6 +1304,12 @@ function closeZoom(){
 
 // init
 renderCats();render();
+// 首屏渲染完成后空闲预热本草详注（仅 ~32KB br），其余大库按需懒加载
+window.addEventListener('load',function(){
+  var warm=function(){loadScript('bencao.js');};
+  if(window.requestIdleCallback)requestIdleCallback(warm,{timeout:2500});
+  else setTimeout(warm,1200);
+});
 </script>
 <div class="img-zoom" id="zoomBox" onclick="closeZoom()">
   <img id="zoomImg" alt="">

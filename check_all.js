@@ -24,7 +24,7 @@ const ROOT = __dirname;
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 const DATA_JS = ['tcm-data.js', 'bencao.js', 'benbei.js', 'fufang_bencao.js', 'kuozhan.js',
-                 'aliases.js', 'jianbie_idx.js', 'jianbie.js', 'jianbie_extra.js', 'xuewei/xuewei.js'];
+                 'aliases.js', 'jianbie_idx.js', 'jianbie.js', 'jianbie_extra.js', 'data_idx.js', 'xuewei/xuewei.js'];
 const HTMLS = ['中药学习宝典.html', 'web.html', 'index.html'];
 const MOBILE = '中药学习宝典.html';
 const DESKTOP = 'web.html';
@@ -122,8 +122,8 @@ if (!missM.length && !missW.length) ok(`${SHARED_KEYS.length} 个共用存储键
 function loadData() {
   const src = DATA_JS.map(read).join('\n');
   return new Function(src + `
-    return {HERBS,FORMULAS,CATEGORIES,SHEN_COMMON,KZ,FUFANG,BEIBAO,BENCAO,ALIAS,
-            JBI,JBI_IDX,JBI_EXTRA,JBI_EXTRA_IDX,XUEWEI};`)();
+    return {HERBS,FORMULAS,TABOOS,CATEGORIES,SHEN_COMMON,KZ,FUFANG,BEIBAO,BENCAO,ALIAS,
+            JBI,JBI_IDX,JBI_EXTRA,JBI_EXTRA_IDX,BENCAO_IDX,KZ_IDX,FUFANG_IDX,BEIBAO_IDX,XUEWEI};`)();
 }
 let D;
 try { D = loadData(); }
@@ -146,6 +146,7 @@ D.XUEWEI.forEach(x => Object.keys(x).forEach(k => { if (typeof x[k] === 'string'
 
 const TAG_RE = /<\/?[A-Za-z][A-Za-z0-9]*(?:\s[^<>]*)?\/?>/;
 const ENT_RE = /&[A-Za-z][A-Za-z0-9]{1,7};/;
+const MIS_RE = /浓朴|锻石|野狼|香港脚|复盆|旋复|\bKT\b|med126\.com/;
 const scan = (re, label) => {
   const hits = FIELDS.filter(([, v]) => re.test(v));
   if (hits.length) {
@@ -158,6 +159,7 @@ const scan = (re, label) => {
 let residue = 0;
 residue += scan(TAG_RE, 'HTML 标签残留');
 residue += scan(ENT_RE, '具名实体残留');
+residue += scan(MIS_RE, '繁简误转/占位符/广告残留');
 info(`共扫描 ${FIELDS.length} 个正文字段`);
 
 // ---------- 5) 条数与索引一致性 ----------
@@ -177,9 +179,28 @@ const inv = [
   ['JBI 键集 == JBI_IDX 键集', JSON.stringify(Object.keys(D.JBI).sort()) === JSON.stringify(Object.keys(D.JBI_IDX).sort())],
   ['BENCAO 键集 == HERBS 名集', JSON.stringify(Object.keys(D.BENCAO).sort()) === JSON.stringify(D.HERBS.map(h => h[0]).sort())],
   ['ALIAS 键集 == HERBS 名集', JSON.stringify(Object.keys(D.ALIAS).sort()) === JSON.stringify(D.HERBS.map(h => h[0]).sort())],
+  ['BENCAO_IDX 与 BENCAO 键集一致', JSON.stringify(Object.keys(D.BENCAO_IDX)) === JSON.stringify(Object.keys(D.BENCAO))],
+  ['KZ_IDX 与 KZ 键集一致', JSON.stringify(Object.keys(D.KZ_IDX)) === JSON.stringify(Object.keys(D.KZ))],
+  ['FUFANG_IDX 与 FUFANG 键集一致', JSON.stringify(D.FUFANG_IDX) === JSON.stringify(Object.keys(D.FUFANG))],
+  ['BEIBAO_IDX 与 BEIBAO 键集一致', JSON.stringify(Object.keys(D.BEIBAO_IDX)) === JSON.stringify(Object.keys(D.BEIBAO))],
 ];
 // 索引与正文键集必须同序（渲染期靠 JBI_IDX 同步判定"鉴别"按钮显隐）
 inv.push(['JBI 与 JBI_IDX 键顺序一致', JSON.stringify(Object.keys(D.JBI)) === JSON.stringify(Object.keys(D.JBI_IDX))]);
+// 配伍禁忌与妊娠禁忌一致性检查
+const byName = Object.fromEntries(D.HERBS.map(h => [h[0], h]));
+const fSet = new Set(D.TABOOS.pregnancy.forbidden);
+const cSet = new Set(D.TABOOS.pregnancy.caution);
+const pregBad = D.HERBS.filter(h => (fSet.has(h[0]) && h[9].pregnancy !== 'forbidden') || (cSet.has(h[0]) && h[9].pregnancy !== 'caution')).map(h => h[0]);
+const invBad = [];
+for (const h of D.HERBS) {
+  for (const x of (h[9].eighteenInverse || [])) {
+    if (byName[x] && !(byName[x][9].eighteenInverse || []).includes(h[0]) && h[0] !== '炙甘草' && h[0] !== '红参须') {
+      invBad.push(`${h[0]}->${x}`);
+    }
+  }
+}
+inv.push(['妊娠禁忌 HERBS 与 TABOOS 一致', pregBad.length === 0]);
+inv.push(['十八反库内药材双向对称', invBad.length === 0]);
 for (const [label, pass] of inv) pass ? ok(label) : bad(label);
 
 // 药名不得含会破坏内联 onclick / data-n 的字符
