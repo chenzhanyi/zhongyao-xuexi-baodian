@@ -1,0 +1,11 @@
+# Cloudflare Workers 静态资源排除清单（非运行时文件不发布到线上）
+本草典籍参考/
+018-本草备要.txt
+android-app/
+.github/
+*.py
+xuewei/*.py
+check_all.js
+README.md
+xuewei/README.md
+.gitignore

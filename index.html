@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>中药学习宝典 · 选择版本</title>
+<meta name="theme-color" content="#2f5d3a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="中药宝典">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
 <script>
 // 从主屏幕图标启动（PWA/standalone）时直接进手机版，跳过引导页。
 // iOS"添加到主屏幕"会用当前页 URL 作启动地址（忽略 manifest start_url），
@@ -117,7 +124,7 @@ else{document.getElementById('recoMob').style.display='block';}
 // iOS 设备显示"添加到主屏幕"指引、隐藏安卓 APK 下载；非 iOS 反之
 var ua=navigator.userAgent;
 var isIOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-document.querySelector('.dl').style.display=isIOS?'none':'block';
+document.querySelector('.dl').style.display=isIOS?'none':'flex';
 document.querySelector('.dl-note').style.display=isIOS?'none':'block';
 document.getElementById('iosBox').classList.toggle('show',isIOS);
 </script>
