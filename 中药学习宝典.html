@@ -950,6 +950,7 @@ input{font-family:inherit}
 <script>
 const ASSET_V='20261210';
 const _jbLoader={};
+let _modalSeq=0; // 懒加载弹层竞态保护：关闭或切开新弹层时递增，丢弃过期回调
 function loadScript(src,cb){
   cb=cb||function(){};
   const st=_jbLoader[src];
@@ -1117,11 +1118,11 @@ function renderHerbs(){
   kzList=null;kzLoaded=0;
   jbExtraList=null;jbExtraLoaded=0;
   if(!shenFilter&&kzTotal>0){
-    html+='<div class="cat-card"><button class="cat-head" onclick="toggleCat(this);ensureKz()"><span><span class="cat-name">拓展典籍药（本草纲目·本草备要）</span><span class="cat-count">('+kzTotal+')</span></span><svg class="cat-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></button><div class="cat-body"><div class="cat-body-inner"><div class="herb-grid" id="kzGrid"></div><div id="kzMore" style="text-align:center;padding:2px 0 6px"></div></div></div></div>';
+    html+='<div class="cat-card"><button class="cat-head" onclick="toggleCat(this);if(this.parentElement.classList.contains(\'open\'))ensureKz()"><span><span class="cat-name">拓展典籍药（本草纲目·本草备要）</span><span class="cat-count">('+kzTotal+')</span></span><svg class="cat-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></button><div class="cat-body"><div class="cat-body-inner"><div class="herb-grid" id="kzGrid"></div><div id="kzMore" style="text-align:center;padding:2px 0 6px"></div></div></div></div>';
   }
   // 其他文献附加分类（鉴别数据集的站点未收药，展开时懒加载）· 同样不受沈常用约束
   if(!shenFilter){
-    html+='<div class="cat-card"><button class="cat-head" onclick="toggleCat(this);ensureJbExtra()"><span><span class="cat-name">其他文献附加分类</span><span class="cat-count">('+(typeof JBI_EXTRA_IDX!=='undefined'?JBI_EXTRA_IDX.length:0)+')</span></span><svg class="cat-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></button><div class="cat-body"><div class="cat-body-inner"><div class="herb-grid" id="jbExtraGrid"></div><div id="jbExtraMore" style="text-align:center;padding:2px 0 6px"></div></div></div></div>';
+    html+='<div class="cat-card"><button class="cat-head" onclick="toggleCat(this);if(this.parentElement.classList.contains(\'open\'))ensureJbExtra()"><span><span class="cat-name">其他文献附加分类</span><span class="cat-count">('+(typeof JBI_EXTRA_IDX!=='undefined'?JBI_EXTRA_IDX.length:0)+')</span></span><svg class="cat-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></button><div class="cat-body"><div class="cat-body-inner"><div class="herb-grid" id="jbExtraGrid"></div><div id="jbExtraMore" style="text-align:center;padding:2px 0 6px"></div></div></div></div>';
   }
   list.innerHTML=html;
 }
@@ -1162,12 +1163,13 @@ function kzLoadMore(init){
   }
 }
 function kzShow(k){
+  const seq=++_modalSeq;
   if(typeof KZ==='undefined'){
     document.getElementById('benTitle').textContent='拓展典籍 · '+k;
     document.getElementById('benBody').innerHTML='<div style="text-align:center;color:var(--muted);padding:24px 0;font-size:13px">拓展典籍数据加载中…</div>';
     document.getElementById('benModal').style.display='flex';
     scrollLock();
-    loadScript('kuozhan.js',function(){kzShow(k);});
+    loadScript('kuozhan.js',function(){if(seq===_modalSeq)kzShow(k);});
     return;
   }
   if(!KZ[k])return;
@@ -1181,14 +1183,22 @@ function kzShow(k){
 // ==================== 中药鉴别（懒加载） ====================
 function openJianbie(id){
   if(typeof JBI_IDX==='undefined'||!JBI_IDX[id])return;
+  const seq=++_modalSeq;
   const show=function(){
+    if(seq!==_modalSeq)return;
     const e=JBI&&JBI[id];if(!e)return;
     document.getElementById('benTitle').textContent=id+' · 鉴别';
     document.getElementById('benBody').innerHTML='<div style="font-size:12px;color:var(--muted);margin-bottom:6px">出处：中药世家 · 开源数据（Apache-2.0）'+(e.o&&e.o!==id?'　数据集原药名：'+esc(e.o):'')+'</div><div class="ben-note">'+esc(e.d)+'</div>';
     document.getElementById('benModal').style.display='flex';
     scrollLock();
   };
-  if(typeof JBI==='undefined'||!JBI[id])loadScript('jianbie.js',show);else show();
+  if(typeof JBI==='undefined'||!JBI[id]){
+    document.getElementById('benTitle').textContent=id+' · 鉴别';
+    document.getElementById('benBody').innerHTML='<div style="text-align:center;color:var(--muted);padding:24px 0;font-size:13px">鉴别数据加载中…</div>';
+    document.getElementById('benModal').style.display='flex';
+    scrollLock();
+    loadScript('jianbie.js',show);
+  }else show();
 }
 let jbExtraList=null,jbExtraLoaded=0;
 function ensureJbExtra(){
@@ -1203,6 +1213,8 @@ function jbExtraFill(){
     const q=document.getElementById('searchInput')&&document.getElementById('searchInput').value?document.getElementById('searchInput').value.trim().toLowerCase():'';
     jbExtraList=Object.keys(JBI_EXTRA).filter(function(k){return !q||k.toLowerCase().indexOf(q)>-1;});
     jbExtraLoaded=0;
+    const grid=document.getElementById('jbExtraGrid');
+    if(grid)grid.innerHTML='';
   }
   jbExtraLoadMore();
 }
@@ -1232,8 +1244,13 @@ function jbExtraLoadMore(){
 }
 function jbSearchOpen(k){
   closeSearch();
+  const seq=++_modalSeq;
   if(typeof JBI_EXTRA!=='undefined'&&JBI_EXTRA[k]){jbShow(k);return;}
-  loadScript('jianbie_extra.js',function(){jbShow(k);});
+  document.getElementById('benTitle').textContent=k+' · 文献鉴别';
+  document.getElementById('benBody').innerHTML='<div style="text-align:center;color:var(--muted);padding:24px 0;font-size:13px">鉴别数据加载中…</div>';
+  document.getElementById('benModal').style.display='flex';
+  scrollLock();
+  loadScript('jianbie_extra.js',function(){if(seq===_modalSeq)jbShow(k);});
 }
 function jbShow(k){
   if(typeof JBI_EXTRA==='undefined'||!JBI_EXTRA[k])return;
@@ -1275,12 +1292,13 @@ function ffLoadMore(){
 }
 // 附方详情弹层(供全局搜索直接打开, 与"经方页签内展开"看到的内容一致)
 function fufangShow(k){
+  const seq=++_modalSeq;
   if(typeof FUFANG==='undefined'){
     document.getElementById('benTitle').textContent='本草纲目 · 附方 · '+k;
     document.getElementById('benBody').innerHTML='<div style="text-align:center;color:var(--muted);padding:24px 0;font-size:13px">附方数据加载中…</div>';
     document.getElementById('benModal').style.display='flex';
     scrollLock();
-    loadScript('fufang_bencao.js',function(){fufangShow(k);});
+    loadScript('fufang_bencao.js',function(){if(seq===_modalSeq)fufangShow(k);});
     return;
   }
   if(!FUFANG[k])return;
@@ -1290,12 +1308,13 @@ function fufangShow(k){
   scrollLock();
 }
 function bbeiShow(k){
+  const seq=++_modalSeq;
   if(typeof BEIBAO==='undefined'){
     document.getElementById('benTitle').textContent='本草备要 · '+k;
     document.getElementById('benBody').innerHTML='<div style="text-align:center;color:var(--muted);padding:24px 0;font-size:13px">本草备要数据加载中…</div>';
     document.getElementById('benModal').style.display='flex';
     scrollLock();
-    loadScript('benbei.js',function(){bbeiShow(k);});
+    loadScript('benbei.js',function(){if(seq===_modalSeq)bbeiShow(k);});
     return;
   }
   if(!BEIBAO[k])return;
@@ -1314,7 +1333,7 @@ function toggleFavHerb(id,btn){
 
 // ==================== FORMULA RENDERING ====================
 function renderFormulas(){
-  document.getElementById('formulaCount').textContent=(fMode==='classic'?'共 '+FORMULAS.length+' 首 · 含组成与原文':'本草纲目 · 附方');
+  document.getElementById('formulaCount').textContent=(fMode==='classic'?'共 '+FORMULAS.length+' 首 · 含组成与原文':(fMode==='fufang'?'本草纲目 · 附方':'本草备要 · 药性原文'));
   const list=document.getElementById('formulaList');
   let html='<div class="ftab"><button class="'+(fMode==='classic'?'on':'')+'" onclick="fmlClassic()">经典经方</button><button class="'+(fMode==='fufang'?'on':'')+'" onclick="fmlFufang()">本草纲目附方</button><button class="'+(fMode==='benbei'?'on':'')+'" onclick="fmlBenbei()">本草备要</button></div>';
   if(fMode==='benbei'){
@@ -1486,6 +1505,7 @@ function bbFindIdx(name){
 }
 function openBencao(name){
   if((typeof BENCAO_IDX==='undefined'||!BENCAO_IDX[name])&&(typeof BENCAO==='undefined'||!BENCAO[name]))return;
+  const seq=++_modalSeq;
   const need=[];
   if(typeof BENCAO==='undefined')need.push('bencao.js');
   if(typeof FUFANG==='undefined'&&typeof FUFANG_IDX!=='undefined'&&FUFANG_IDX.indexOf(name)>-1)need.push('fufang_bencao.js');
@@ -1495,7 +1515,7 @@ function openBencao(name){
     document.getElementById('benBody').innerHTML='<div style="text-align:center;color:var(--muted);padding:24px 0;font-size:13px">本草数据加载中…</div>';
     document.getElementById('benModal').style.display='flex';
     scrollLock();
-    loadScripts(need,function(){openBencao(name);});
+    loadScripts(need,function(){if(seq===_modalSeq)openBencao(name);});
     return;
   }
   if(!BENCAO[name])return;
@@ -1505,7 +1525,7 @@ function openBencao(name){
   scrollLock();
 }
 
-function closeBenModal(){document.getElementById('benModal').style.display='none';scrollLock();}
+function closeBenModal(){_modalSeq++;document.getElementById('benModal').style.display='none';scrollLock();}
 // ==================== SEARCH ====================
 const searchInput=document.getElementById('searchInput');
 const searchClear=document.getElementById('searchClear');
@@ -1524,7 +1544,7 @@ function matchText(text,kw,py){
 
 function doSearch(kw){
   if(!kw.trim()){closeSearch();return;}
-  const herbs=HERBS.filter(h=>{const o=herbObj(h);return matchText(o.name+' '+o.effects+' '+o.meridians+' '+o.keyword+' '+o.category+' '+o.nature,kw,o.pinyin);});
+  const herbs=HERBS.filter(h=>{const o=herbObj(h);const al=typeof ALIAS!=='undefined'&&ALIAS[o.name]?ALIAS[o.name].join(' '):'';return matchText(o.name+' '+al+' '+o.effects+' '+o.meridians+' '+o.keyword+' '+o.category+' '+o.nature,kw,o.pinyin);});
   const formulas=FORMULAS.filter(f=>{const comp=f[2].map(c=>c[0]).join(' ');return matchText(f[0]+' '+f[3]+' '+f[4]+' '+f[6]+' '+comp,kw,f[1]);});
   const taboos=[];
   TABOOS.eighteenInverse.groups.forEach(g=>{
@@ -1554,7 +1574,7 @@ function doSearch(kw){
   const total=herbs.length+formulas.length+taboos.length+kzs.length+jbs.length+ffs.length+bbs.length;
   srCount.textContent='找到 '+total+' 条结果';
   let html='';
-  if(total===0){html='<div class="sr-empty">未找到「'+kw+'」相关结果</div>';}
+  if(total===0){html='<div class="sr-empty">未找到「'+esc(kw)+'」相关结果</div>';}
   if(herbs.length){
     html+='<div class="sr-section"><div class="sr-section-title"><span class="dot"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg></span>中药<span style="color:var(--muted-fg);font-weight:400">('+herbs.length+')</span></div><div class="sr-list">';
     herbs.slice(0,20).forEach(h=>{
@@ -1675,13 +1695,20 @@ function openRecite(mode,scope){
   document.getElementById('reciteTitle').textContent=(reciteState.mode==='herbs'&&shenFilter?'沈常用 · 中药背诵':'背诵模式');
   buildReciteItems();
   document.getElementById('reciteApp').style.display='flex';
+  scrollLock();
   document.getElementById('modeHerbs').classList.toggle('active',reciteState.mode==='herbs');
   document.getElementById('modeFormulas').classList.toggle('active',reciteState.mode==='formulas');
   document.getElementById('scopeAll').classList.toggle('active',reciteState.scope==='all');
   document.getElementById('scopeFav').classList.toggle('active',reciteState.scope==='favorites');
   renderReciteCard();
 }
-function closeRecite(){document.getElementById('reciteApp').style.display='none';}
+function closeRecite(){
+  document.getElementById('reciteApp').style.display='none';
+  scrollLock();
+  renderHerbs();
+  renderFormulas();
+  if(currentPage==='mine')renderMine();
+}
 function setReciteMode(m){reciteState.mode=m;reciteState.index=0;reciteState.flipped=false;buildReciteItems();document.getElementById('modeHerbs').classList.toggle('active',m==='herbs');document.getElementById('modeFormulas').classList.toggle('active',m==='formulas');renderReciteCard();}
 function setReciteScope(s){reciteState.scope=s;reciteState.index=0;reciteState.flipped=false;buildReciteItems();document.getElementById('scopeAll').classList.toggle('active',s==='all');document.getElementById('scopeFav').classList.toggle('active',s==='favorites');renderReciteCard();}
 function buildReciteItems(){
@@ -1782,8 +1809,17 @@ function reciteToggleFav(){
 let touchStartX=null;
 document.getElementById('reciteCardArea').addEventListener('touchstart',e=>{touchStartX=e.touches[0].clientX;});
 document.getElementById('reciteCardArea').addEventListener('touchend',e=>{if(touchStartX===null)return;const dx=e.changedTouches[0].clientX-touchStartX;if(dx>60)recitePrev();else if(dx<-60)reciteNext();touchStartX=null;});
-// Keyboard
+// Keyboard（Esc 逐层关弹层/背诵/搜索；背诵页方向键与空格翻卡）
 document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    if(document.getElementById('zoomBox').style.display==='flex'){closeZoom();return;}
+    if(document.getElementById('pulsePickPanel').style.display==='flex'){closePulsePick();return;}
+    if(document.getElementById('xwModal').style.display==='flex'){closeXw();return;}
+    if(document.getElementById('benModal').style.display==='flex'){closeBenModal();return;}
+    if(document.getElementById('reciteApp').style.display==='flex'){closeRecite();return;}
+    if(searchResults.classList.contains('show')){closeSearch();return;}
+    return;
+  }
   if(document.getElementById('reciteApp').style.display!=='flex')return;
   if(e.key==='ArrowRight')reciteNext();else if(e.key==='ArrowLeft')recitePrev();else if(e.key===' '){e.preventDefault();flipCard();}
 });
@@ -1833,7 +1869,7 @@ const PULSE_BASE=[['浮','脉位居表'],['沉','脉位居里'],['迟','至数�
 const PULSE_COMP=[['洪','浮+大+有力'],['芤','浮+大+中空'],['革','浮+弦+外坚中空'],['濡','浮+细+软'],['散','浮+散乱无根'],['弱','沉+细+软'],['牢','沉+实+大+弦+长'],['伏','沉极推筋着骨'],['微','极细+极软+无力'],['动','滑+数+有力(关部)']];
 const compOf={};PULSE_COMP.forEach(function(x){compOf[x[0]]=x[1];});
 const compBases={洪:['浮','大'],芤:['浮','大'],革:['浮','弦'],濡:['浮','细'],散:['浮'],弱:['沉','细'],牢:['沉','大','弦','长'],伏:['沉'],微:['细'],动:['滑','数','短']};
-const compForce={洪:'有力',芤:'',革:'',濡:'无力',散:'',弱:'无力',牢:'有力',伏:'',微:'无力',动:'有力'};
+const compForce={洪:'有力',芤:'',革:'',濡:'无力（不足）',散:'',弱:'无力（不足）',牢:'有力',伏:'',微:'无力（不足）',动:'有力'};
 const WEN_ITEMS=[
  ['寒热',['恶寒','畏寒','发热','潮热','寒热往来']],
  ['汗',['无汗','自汗','盗汗','战汗','绝汗']],
@@ -1868,9 +1904,9 @@ function renderPulse(){
   pp.innerHTML=PULSE_PARTS.map(function(p){
     const sel=pulseSel[p[0]]||{};
     const rows=PULSE_LAYERS.map(function(l){
-      const arr=sel[l[0]]||[];
-      const label=arr.length?arr.map(function(m){return m+(compOf[m]?'脉('+compOf[m]+')':'脉');}).join(' · '):'点击选脉';
-      return '<div class="part-row"><span class="part-label">'+l[1]+'</span><button class="part-pulse-btn'+(arr.length?' has':'')+'" data-part="'+p[0]+'" data-layer="'+l[0]+'" onclick="openPulsePick(this)">'+label+'</button></div>';
+      const txt=pulseBtnText(p[0],l[0]);
+      const has=!!(((sel[l[0]]||[]).length)||((pulseForce[p[0]]&&pulseForce[p[0]][l[0]])||''));
+      return '<div class="part-row"><span class="part-label">'+l[1]+'</span><button class="part-pulse-btn'+(has?' has':'')+'" data-part="'+p[0]+'" data-layer="'+l[0]+'" onclick="openPulsePick(this)">'+txt+'</button></div>';
     }).join('');
     return '<div class="cat-card open" data-part="'+p[0]+'"><button class="cat-head" onclick="toggleCat(this)"><span><span class="cat-name">'+p[0]+'</span><span class="cat-count">（'+p[1]+'）</span></span><svg class="cat-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></button><div class="cat-body"><div class="cat-body-inner" style="padding-top:8px">'+rows+'</div></div></div>';
   }).join('');
@@ -1933,6 +1969,7 @@ function openPulsePick(btn){
   document.getElementById('pulsePickTitle').textContent=pulsePick.part+'（'+pulsePartOrgan(pulsePick.part)+'）· '+lname;
   renderPulsePickPanel();
   document.getElementById('pulsePickPanel').style.display='flex';
+  scrollLock();
 }
 function renderPulsePickPanel(){
   const cur=new Set(((pulseSel[pulsePick.part]&&pulseSel[pulsePick.part][pulsePick.layer])||[]));
@@ -1998,12 +2035,17 @@ function pulseLayerLabel(part,layer){
   const extra=arr.filter(function(m){return !compOf[m]&&!covered[m];});
   return comps.concat(extra).join('、');
 }
+function pulseBtnText(part,layer){
+  const label=pulseLayerLabel(part,layer);
+  const f=(pulseForce[part]&&pulseForce[part][layer])||'';
+  return label?(f?label+'（'+f+'）':label):(f?'未选脉（'+f+'）':'点击选脉');
+}
 function updatePulseRowLabel(){
   const btn=document.querySelector('#pulseParts button.part-pulse-btn[data-part=\"'+pulsePick.part+'\"][data-layer=\"'+pulsePick.layer+'\"]');
   if(!btn)return;
   const label=pulseLayerLabel(pulsePick.part,pulsePick.layer);
   const f=(pulseForce[pulsePick.part]&&pulseForce[pulsePick.part][pulsePick.layer])||'';
-  btn.textContent=(label?label+'（'+f+'）':(f?'未选脉（'+f+'）':'点击选脉'));
+  btn.textContent=pulseBtnText(pulsePick.part,pulsePick.layer);
   btn.classList.toggle('has',!!(label||f));
 }
 function clearPulsePick(){
@@ -2018,7 +2060,7 @@ function clearPulsePick(){
   }catch(e){}
   renderPulsePickPanel();updatePulseRowLabel();pulsePartSummary(pulsePick.part);
 }
-function closePulsePick(){document.getElementById('pulsePickPanel').style.display='none';pulsePick=null;}
+function closePulsePick(){document.getElementById('pulsePickPanel').style.display='none';pulsePick=null;scrollLock();}
 function resetPulseAll(){
   if(!confirm('确定清空全部选脉、力度、十问与备注吗？'))return;
   pulseSel={};pulseForce={};pulseNote='';pulseReportText='';wenSel={};wenText={};wenPerson='';wenAge='';pulseSide='';
@@ -2198,7 +2240,11 @@ try{
     }
   });
 }catch(e){pulseSel={};}
-try{pulseForce=JSON.parse(localStorage.getItem('tcm_pulse_force')||'{}')||{};}catch(e){pulseForce={};}
+try{
+  pulseForce=JSON.parse(localStorage.getItem('tcm_pulse_force')||'{}')||{};
+  // 兼容旧版存下的"无力" -> 统一为按钮值"无力（不足）"
+  Object.keys(pulseForce).forEach(function(p){if(pulseForce[p]&&typeof pulseForce[p]==='object')Object.keys(pulseForce[p]).forEach(function(l){if(pulseForce[p][l]==='无力')pulseForce[p][l]='无力（不足）';});});
+}catch(e){pulseForce={};}
 pulseNote=localStorage.getItem('tcm_pulse_note')||'';
 try{wenSel=JSON.parse(localStorage.getItem('tcm_wen_sel')||'{}')||{};}catch(e){wenSel={};}
 if(wenSel['二便']&&wenSel['二便'].indexOf('小便频数')>=0)wenSel['二便']=wenSel['二便'].filter(function(x){return x!=='小便频数';});
@@ -2603,7 +2649,9 @@ function closeXw(){document.getElementById('xwModal').style.display='none';scrol
 function scrollLock(){
   const on=document.getElementById('xwModal').style.display==='flex'
     ||document.getElementById('benModal').style.display==='flex'
-    ||document.getElementById('zoomBox').style.display==='flex';
+    ||document.getElementById('zoomBox').style.display==='flex'
+    ||document.getElementById('pulsePickPanel').style.display==='flex'
+    ||document.getElementById('reciteApp').style.display==='flex';
   document.documentElement.classList[on?'add':'remove']('scroll-lock');
   document.body.classList[on?'add':'remove']('scroll-lock');
   /* 安卓 App：弹层打开时禁用下拉刷新，否则 WebView 会拦截弹层内滑动 */
